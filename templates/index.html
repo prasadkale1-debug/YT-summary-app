@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YT Summary - YouTube Video Summarizer</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>YT Summary</h1>
+            <p class="subtitle">Get AI-powered summaries of the top YouTube videos from the past week</p>
+        </header>
+
+        <form id="search-form">
+            <div class="search-box">
+                <input
+                    type="text"
+                    id="topic-input"
+                    placeholder="Enter a topic (e.g. Claude, React, machine learning)"
+                    required
+                    autocomplete="off"
+                >
+                <button type="submit" id="search-btn">Summarize</button>
+            </div>
+        </form>
+
+        <div id="loading" class="hidden">
+            <div class="spinner"></div>
+            <p>Searching videos and generating summaries...</p>
+            <p class="loading-note">This may take a minute as we analyze each video</p>
+        </div>
+
+        <div id="error" class="hidden"></div>
+
+        <div id="results" class="hidden">
+            <h2 id="results-heading"></h2>
+            <div id="video-list"></div>
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
