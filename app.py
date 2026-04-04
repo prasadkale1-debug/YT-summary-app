@@ -15,13 +15,16 @@ app = Flask(__name__)
 YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
 
+MAX_VIDEOS = 5
 
-def search_youtube_videos(topic, max_results=10):
-    """Search YouTube for the most engaging videos on a topic from the last week."""
+
+def search_youtube_videos(topic):
+    """Search YouTube for the most engaging English videos on a topic from the last week."""
     youtube = build("youtube", "v3", developerKey=YOUTUBE_API_KEY)
 
     one_week_ago = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
 
+    # Fetch more results to filter down to English-only with transcripts
     search_response = (
         youtube.search()
         .list(
@@ -30,8 +33,9 @@ def search_youtube_videos(topic, max_results=10):
             type="video",
             order="viewCount",
             publishedAfter=one_week_ago,
-            maxResults=max_results,
+            maxResults=25,
             relevanceLanguage="en",
+            videoCaption="closedCaption",  # Only videos with captions
         )
         .execute()
     )
@@ -40,7 +44,7 @@ def search_youtube_videos(topic, max_results=10):
     if not video_ids:
         return []
 
-    # Fetch detailed stats for engagement ranking
+    # Fetch detailed stats and filter to English
     stats_response = (
         youtube.videos()
         .list(part="snippet,statistics,contentDetails", id=",".join(video_ids))
@@ -49,6 +53,12 @@ def search_youtube_videos(topic, max_results=10):
 
     videos = []
     for item in stats_response.get("items", []):
+        # Filter: only English language videos
+        lang = item["snippet"].get("defaultLanguage", "")
+        audio_lang = item["snippet"].get("defaultAudioLanguage", "")
+        if lang and not lang.startswith("en") and audio_lang and not audio_lang.startswith("en"):
+            continue
+
         stats = item.get("statistics", {})
         view_count = int(stats.get("viewCount", 0))
         like_count = int(stats.get("likeCount", 0))
@@ -61,6 +71,7 @@ def search_youtube_videos(topic, max_results=10):
                 "channel": item["snippet"]["channelTitle"],
                 "published_at": item["snippet"]["publishedAt"],
                 "thumbnail": item["snippet"]["thumbnails"]["high"]["url"],
+                "description": item["snippet"].get("description", ""),
                 "url": f"https://www.youtube.com/watch?v={item['id']}",
                 "view_count": view_count,
                 "like_count": like_count,
@@ -71,18 +82,15 @@ def search_youtube_videos(topic, max_results=10):
 
     # Sort by engagement score and return top results
     videos.sort(key=lambda v: v["engagement_score"], reverse=True)
-    videos = videos[:max_results]
+    videos = videos[:MAX_VIDEOS]
 
     # Add rank and ranking reason
     if videos:
         top_score = videos[0]["engagement_score"]
         for i, video in enumerate(videos):
             video["rank"] = i + 1
-            # Determine what drives this video's ranking
             factors = []
-            if video["view_count"] >= 100000:
-                factors.append(f"{video['view_count']:,} views")
-            elif video["view_count"] >= 10000:
+            if video["view_count"] >= 10000:
                 factors.append(f"{video['view_count']:,} views")
             if video["like_count"] >= 1000:
                 factors.append(f"high likes ({video['like_count']:,})")
@@ -99,39 +107,52 @@ def search_youtube_videos(topic, max_results=10):
 
 
 def get_transcript(video_id):
-    """Fetch the transcript for a YouTube video, with fallback to translation."""
+    """Fetch the transcript for a YouTube video."""
     api = YouTubeTranscriptApi()
-    try:
-        # First try English directly
-        transcript = api.fetch(video_id, languages=["en"])
-        return " ".join(snippet.text for snippet in transcript)
-    except Exception:
-        pass
 
+    # Try English, then auto-generated English
+    for langs in [["en"], ["en-US"], ["en-GB"]]:
+        try:
+            transcript = api.fetch(video_id, languages=langs)
+            return " ".join(snippet.text for snippet in transcript)
+        except Exception:
+            continue
+
+    # Fallback: list all and pick any English or translatable one
     try:
-        # List available transcripts and try to translate to English
         transcript_list = api.list(video_id)
         for t in transcript_list:
-            if t.is_translatable and "en" in [lang.language_code for lang in t.translation_languages]:
-                translated = t.translate("en").fetch()
-                return " ".join(snippet.text for snippet in translated)
-        # If no translatable, just use whatever is available
+            try:
+                if t.language_code.startswith("en"):
+                    fetched = t.fetch()
+                    return " ".join(snippet.text for snippet in fetched)
+            except Exception:
+                continue
         for t in transcript_list:
-            fetched = t.fetch()
-            return " ".join(snippet.text for snippet in fetched)
+            try:
+                if t.is_translatable:
+                    translated = t.translate("en").fetch()
+                    return " ".join(snippet.text for snippet in translated)
+            except Exception:
+                continue
     except Exception as e:
         print(f"Transcript error for {video_id}: {e}")
-        return None
+
+    return None
 
 
-def summarize_with_claude(title, channel, transcript):
+def summarize_with_claude(title, channel, description, transcript):
     """Use Claude to generate a 10-line summary of key takeaways."""
     client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
 
-    # Truncate very long transcripts to stay within token limits
-    max_chars = 30000
-    if len(transcript) > max_chars:
-        transcript = transcript[:max_chars] + "\n[transcript truncated]"
+    # Use transcript if available, otherwise fall back to description
+    if transcript:
+        max_chars = 30000
+        if len(transcript) > max_chars:
+            transcript = transcript[:max_chars] + "\n[transcript truncated]"
+        content_section = f"Transcript:\n{transcript}"
+    else:
+        content_section = f"Video Description:\n{description}"
 
     message = client.messages.create(
         model="claude-sonnet-4-20250514",
@@ -141,7 +162,7 @@ def summarize_with_claude(title, channel, transcript):
                 "role": "user",
                 "content": (
                     f'Video: "{title}" by {channel}\n\n'
-                    f"Transcript:\n{transcript}\n\n"
+                    f"{content_section}\n\n"
                     "Provide exactly 10 key takeaways from this video as a numbered list. "
                     "Each takeaway should be a single concise sentence capturing an important "
                     "insight, fact, or argument from the video. Focus on the most valuable and "
@@ -179,17 +200,19 @@ def summarize():
     results = []
     for i, video in enumerate(videos):
         if i > 0:
-            time.sleep(1.5)  # Delay between requests to avoid YouTube IP blocking
+            time.sleep(2)  # Delay between requests to avoid YouTube IP blocking
+
         transcript = get_transcript(video["video_id"])
-        if transcript:
-            try:
-                summary = summarize_with_claude(
-                    video["title"], video["channel"], transcript
-                )
-            except Exception as e:
-                summary = f"Summary generation failed: {e}"
-        else:
-            summary = "Transcript not available for this video."
+        has_transcript = transcript is not None
+
+        try:
+            summary = summarize_with_claude(
+                video["title"], video["channel"],
+                video["description"], transcript
+            )
+        except Exception as e:
+            summary = f"Summary generation failed: {e}"
+            has_transcript = False
 
         results.append(
             {
@@ -205,6 +228,7 @@ def summarize():
                 "rank_reason": video["rank_reason"],
                 "engagement_pct": video["engagement_pct"],
                 "summary": summary,
+                "source": "transcript" if has_transcript else "description",
             }
         )
 

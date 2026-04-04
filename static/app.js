@@ -49,11 +49,10 @@ function renderResults(data) {
         const card = document.createElement("div");
         card.className = "video-card";
 
-        const isNoTranscript = video.summary === "Transcript not available for this video.";
-
-        const summaryHtml = isNoTranscript
-            ? `<p class="no-transcript">${escapeHtml(video.summary)}</p>`
-            : formatSummary(video.summary);
+        const summaryHtml = formatSummary(video.summary);
+        const sourceLabel = video.source === "transcript"
+            ? "Based on transcript"
+            : "Based on description (transcript unavailable)";
 
         card.innerHTML = `
             <div class="video-header">
@@ -85,7 +84,10 @@ function renderResults(data) {
                 </div>
             </div>
             <div class="video-summary">
-                <div class="summary-title">Key Takeaways</div>
+                <div class="summary-header">
+                    <span class="summary-title">Key Takeaways</span>
+                    <span class="summary-source ${video.source}">${sourceLabel}</span>
+                </div>
                 ${summaryHtml}
             </div>
         `;

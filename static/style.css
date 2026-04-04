@@ -253,11 +253,33 @@ h1 {
     color: #ccc;
 }
 
+.summary-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.6rem;
+}
+
 .summary-title {
     font-weight: 600;
     color: #e8e8e8;
-    margin-bottom: 0.6rem;
     font-size: 0.95rem;
+}
+
+.summary-source {
+    font-size: 0.75rem;
+    padding: 2px 8px;
+    border-radius: 4px;
+}
+
+.summary-source.transcript {
+    color: #4caf50;
+    background: rgba(76, 175, 80, 0.15);
+}
+
+.summary-source.description {
+    color: #ff9800;
+    background: rgba(255, 152, 0, 0.15);
 }
 
 .takeaway-list {
