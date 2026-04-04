@@ -6,7 +6,6 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 from googleapiclient.discovery import build
 from youtube_transcript_api import YouTubeTranscriptApi
-from youtube_transcript_api.formatters import TextFormatter
 
 load_dotenv()
 
@@ -77,10 +76,8 @@ def search_youtube_videos(topic, max_results=10):
 def get_transcript(video_id):
     """Fetch the transcript for a YouTube video."""
     try:
-        ytt_api = YouTubeTranscriptApi()
-        transcript = ytt_api.fetch(video_id)
-        formatter = TextFormatter()
-        return formatter.format_transcript(transcript)
+        transcript_list = YouTubeTranscriptApi.get_transcript(video_id)
+        return " ".join(entry["text"] for entry in transcript_list)
     except Exception:
         return None
 
