@@ -1,4 +1,5 @@
 import os
+import time
 from datetime import datetime, timedelta, timezone
 
 import anthropic
@@ -98,11 +99,26 @@ def search_youtube_videos(topic, max_results=10):
 
 
 def get_transcript(video_id):
-    """Fetch the transcript for a YouTube video."""
+    """Fetch the transcript for a YouTube video, with fallback to translation."""
+    api = YouTubeTranscriptApi()
     try:
-        api = YouTubeTranscriptApi()
-        transcript = api.fetch(video_id)
+        # First try English directly
+        transcript = api.fetch(video_id, languages=["en"])
         return " ".join(snippet.text for snippet in transcript)
+    except Exception:
+        pass
+
+    try:
+        # List available transcripts and try to translate to English
+        transcript_list = api.list(video_id)
+        for t in transcript_list:
+            if t.is_translatable and "en" in [lang.language_code for lang in t.translation_languages]:
+                translated = t.translate("en").fetch()
+                return " ".join(snippet.text for snippet in translated)
+        # If no translatable, just use whatever is available
+        for t in transcript_list:
+            fetched = t.fetch()
+            return " ".join(snippet.text for snippet in fetched)
     except Exception as e:
         print(f"Transcript error for {video_id}: {e}")
         return None
@@ -161,7 +177,9 @@ def summarize():
         return jsonify({"error": f"No recent videos found for '{topic}'"}), 404
 
     results = []
-    for video in videos:
+    for i, video in enumerate(videos):
+        if i > 0:
+            time.sleep(1.5)  # Delay between requests to avoid YouTube IP blocking
         transcript = get_transcript(video["video_id"])
         if transcript:
             try:
