@@ -51,17 +51,22 @@ function renderResults(data) {
 
         const isNoTranscript = video.summary === "Transcript not available for this video.";
 
+        const summaryHtml = isNoTranscript
+            ? `<p class="no-transcript">${escapeHtml(video.summary)}</p>`
+            : formatSummary(video.summary);
+
         card.innerHTML = `
             <div class="video-header">
                 <div class="video-thumbnail">
                     <a href="${escapeHtml(video.url)}" target="_blank" rel="noopener">
                         <img src="${escapeHtml(video.thumbnail)}" alt="${escapeHtml(video.title)}" loading="lazy">
                     </a>
+                    <div class="rank-badge">#${video.rank}</div>
                 </div>
                 <div class="video-info">
                     <div class="video-title">
                         <a href="${escapeHtml(video.url)}" target="_blank" rel="noopener">
-                            ${index + 1}. ${escapeHtml(video.title)}
+                            ${escapeHtml(video.title)}
                         </a>
                     </div>
                     <div class="video-channel">${escapeHtml(video.channel)}</div>
@@ -70,10 +75,18 @@ function renderResults(data) {
                         <span>${formatNumber(video.like_count)} likes</span>
                         <span>${formatNumber(video.comment_count)} comments</span>
                     </div>
+                    <div class="rank-reason">
+                        <span class="rank-label">Ranked #${video.rank}</span>
+                        <span class="rank-detail">${escapeHtml(video.rank_reason)}</span>
+                        <div class="engagement-bar">
+                            <div class="engagement-fill" style="width: ${video.engagement_pct}%"></div>
+                        </div>
+                    </div>
                 </div>
             </div>
-            <div class="video-summary ${isNoTranscript ? "no-transcript" : ""}">
-                ${escapeHtml(video.summary)}
+            <div class="video-summary">
+                <div class="summary-title">Key Takeaways</div>
+                ${summaryHtml}
             </div>
         `;
 
@@ -87,6 +100,22 @@ function escapeHtml(text) {
     const div = document.createElement("div");
     div.textContent = text;
     return div.innerHTML;
+}
+
+function formatSummary(text) {
+    // Parse numbered list items into styled HTML
+    const lines = text.split("\n").filter((l) => l.trim());
+    const items = [];
+    for (const line of lines) {
+        const match = line.match(/^\s*(\d+)\.\s*(.*)/);
+        if (match) {
+            items.push(`<li>${escapeHtml(match[2])}</li>`);
+        }
+    }
+    if (items.length > 0) {
+        return `<ol class="takeaway-list">${items.join("")}</ol>`;
+    }
+    return `<p>${escapeHtml(text)}</p>`;
 }
 
 function formatNumber(num) {

@@ -70,7 +70,31 @@ def search_youtube_videos(topic, max_results=10):
 
     # Sort by engagement score and return top results
     videos.sort(key=lambda v: v["engagement_score"], reverse=True)
-    return videos[:max_results]
+    videos = videos[:max_results]
+
+    # Add rank and ranking reason
+    if videos:
+        top_score = videos[0]["engagement_score"]
+        for i, video in enumerate(videos):
+            video["rank"] = i + 1
+            # Determine what drives this video's ranking
+            factors = []
+            if video["view_count"] >= 100000:
+                factors.append(f"{video['view_count']:,} views")
+            elif video["view_count"] >= 10000:
+                factors.append(f"{video['view_count']:,} views")
+            if video["like_count"] >= 1000:
+                factors.append(f"high likes ({video['like_count']:,})")
+            if video["comment_count"] >= 100:
+                factors.append(f"active discussion ({video['comment_count']:,} comments)")
+            if not factors:
+                factors.append(f"{video['view_count']:,} views")
+            video["rank_reason"] = ", ".join(factors)
+            video["engagement_pct"] = round(
+                (video["engagement_score"] / top_score) * 100
+            ) if top_score > 0 else 0
+
+    return videos
 
 
 def get_transcript(video_id):
@@ -157,6 +181,9 @@ def summarize():
                 "view_count": video["view_count"],
                 "like_count": video["like_count"],
                 "comment_count": video["comment_count"],
+                "rank": video["rank"],
+                "rank_reason": video["rank_reason"],
+                "engagement_pct": video["engagement_pct"],
                 "summary": summary,
             }
         )
