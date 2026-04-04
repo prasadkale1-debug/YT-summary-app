@@ -100,9 +100,11 @@ def search_youtube_videos(topic, max_results=10):
 def get_transcript(video_id):
     """Fetch the transcript for a YouTube video."""
     try:
-        transcript_list = YouTubeTranscriptApi.get_transcript(video_id)
-        return " ".join(entry["text"] for entry in transcript_list)
-    except Exception:
+        api = YouTubeTranscriptApi()
+        transcript = api.fetch(video_id)
+        return " ".join(snippet.text for snippet in transcript)
+    except Exception as e:
+        print(f"Transcript error for {video_id}: {e}")
         return None
 
 
